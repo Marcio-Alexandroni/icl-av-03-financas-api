@@ -13,6 +13,7 @@ const opcoes = { skip: emulador ? false : "defina FIRESTORE_EMULATOR_HOST (npm r
 const { criarApp } = require("../src/app");
 const repositorio = require("../src/firestore");
 const { hoje } = require("../src/validacao");
+const { ErroHttp } = require("../src/erros");
 
 // Gemini simulado: registra o que recebeu e devolve respostas fixas
 const chamadasGemini = [];
@@ -22,6 +23,7 @@ const gemini = {
         chamadasGemini.push(prompt);
         if (prompt.includes("<descricao>")) {
             if (prompt.includes("Bom dia")) return { identificado: false };
+            if (prompt.includes("limite")) throw Object.assign(new ErroHttp(429, "Limite de uso do Gemini atingido. Tente novamente em instantes."), { retryAfter: 30 });
             return { identificado: true, tipo: "DESPESA", valor: 120, categoria: "ALIMENTACAO", descricao: "Pagamento em pizzaria" };
         }
         return { analise: "Moradia concentra a maior parte das despesas.", recomendacoes: ["Defina um teto para lazer.", "Reserve 10% da renda."] };
@@ -143,6 +145,10 @@ test("IA: classificar (com e sem cadastro)", opcoes, async () => {
     await chamar("DELETE", `/api/movimentacoes/${cadastrada.corpo.id}`);
 
     assert.equal((await chamar("POST", "/api/ia/classificar", { descricao: "Bom dia" })).status, 422);
+    const limite = await fetch(`${url}/api/ia/classificar`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ descricao: "teste de limite" }) });
+    assert.equal(limite.status, 429);
+    assert.equal(limite.headers.get("retry-after"), "30");
     assert.equal((await chamar("POST", "/api/ia/classificar", {})).status, 400);
 });
 

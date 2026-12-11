@@ -140,6 +140,7 @@ function criarApp({ repositorio = require("./firestore"), gemini = require("./ge
     // eslint-disable-next-line no-unused-vars
     app.use((erro, req, res, next) => {
         if (erro instanceof ErroHttp) {
+            if (erro.retryAfter) res.set("Retry-After", String(erro.retryAfter));
             return res.status(erro.status).json({ erro: erro.message, ...(erro.detalhes ? { detalhes: erro.detalhes } : {}) });
         }
         if (erro.type === "entity.parse.failed") return res.status(400).json({ erro: "JSON invalido no corpo da requisicao" });

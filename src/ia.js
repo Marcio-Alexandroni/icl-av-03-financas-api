@@ -36,7 +36,15 @@ Analise a descrição fornecida e identifique:
   Se a descrição não mencionar a data, use ${dataHoje}.
 
 Categorias permitidas: ${CATEGORIAS.join(", ")}.
-Use OUTROS quando nenhuma outra categoria servir.
+- ALIMENTACAO: mercado, restaurante, lanche, delivery.
+- TRANSPORTE: combustível, aplicativo de transporte, ônibus, estacionamento.
+- MORADIA: aluguel, condomínio, contas de luz, água, gás e internet.
+- SAUDE: farmácia, consulta, exame, plano de saúde.
+- EDUCACAO: mensalidade, curso, livros, material escolar.
+- LAZER: shows, cinema, viagens, passeios, assinaturas de entretenimento.
+- SALARIO: salário e outras rendas do trabalho (inclusive freelas e bicos).
+- INVESTIMENTOS: aplicações, resgates, rendimentos e dividendos.
+- OUTROS: quando nenhuma outra categoria servir.
 
 Se a descrição não for uma receita ou despesa com valor identificável, retorne {"identificado": false}.
 Caso contrário, retorne {"identificado": true, "tipo": ..., "valor": ..., "categoria": ..., "descricao": ..., "data": ...}.

@@ -13,6 +13,8 @@ const config = {
         apiKey: process.env.GEMINI_API_KEY,
         modelo: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
         baseUrl: process.env.GEMINI_BASE_URL || undefined, // so para testes automatizados
+        // limite de uso atingido (429): espera ate este tempo (s) e tenta de novo uma vez
+        esperaMaxima: Number(process.env.GEMINI_ESPERA_MAXIMA ?? 20),
     },
 };
 

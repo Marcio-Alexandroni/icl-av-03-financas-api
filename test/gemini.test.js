@@ -5,6 +5,7 @@ const http = require("node:http");
 
 const pedidos = [];
 let rejeitarSaidaEstruturada = false;
+let limites = []; // proximas respostas 429: segundos de espera pedidos pelo "Gemini"
 
 const servidor = http.createServer((req, res) => {
     let corpo = "";
@@ -13,6 +14,13 @@ const servidor = http.createServer((req, res) => {
         const json = JSON.parse(corpo || "{}");
         pedidos.push({ url: req.url, chave: req.headers["x-goog-api-key"], json });
         res.setHeader("Content-Type", "application/json");
+        if (limites.length) {
+            const segundos = limites.shift();
+            res.statusCode = 429;
+            return res.end(JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED",
+                message: `Quota exceeded. Please retry in ${segundos}.2s.`,
+                details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: `${segundos}s` }] } }));
+        }
         if (rejeitarSaidaEstruturada && json.generationConfig?.responseMimeType) {
             res.statusCode = 400;
             return res.end(JSON.stringify({ error: { code: 400, message: "JSON mode not supported", status: "INVALID_ARGUMENT" } }));
@@ -54,6 +62,27 @@ test("gerarJson repete sem saida estruturada se o modelo recusar (400)", async (
     assert.deepEqual(await gemini.gerarJson("prompt", { type: "object" }), { ok: "sem schema" });
     assert.equal(pedidos.length - antes, 2);
     rejeitarSaidaEstruturada = false;
+});
+
+test("limite de uso (429): espera o tempo pedido e tenta de novo uma vez", async () => {
+    limites = [1];
+    const antes = pedidos.length;
+    const inicio = Date.now();
+    assert.deepEqual(await gemini.gerarJson("prompt", { type: "object" }), { ok: true });
+    assert.equal(pedidos.length - antes, 2);
+    assert.ok(Date.now() - inicio >= 1000);
+});
+
+test("limite de uso (429) persistente ou com espera longa vira erro 429 com Retry-After", async () => {
+    limites = [1, 1];
+    await assert.rejects(gemini.gerarConteudo("x"), (e) => e.status === 429 && e.retryAfter === 1);
+    limites = [120];
+    const antes = pedidos.length;
+    await assert.rejects(gemini.gerarConteudo("x"), (e) => e.status === 429 && e.retryAfter === 120);
+    assert.equal(pedidos.length - antes, 1); // nao espera 2 minutos
+    assert.equal(gemini.segundosParaTentarDeNovo('"retryDelay": "9s"'), 9);
+    assert.equal(gemini.segundosParaTentarDeNovo("Please retry in 8.49s."), 9);
+    assert.equal(gemini.segundosParaTentarDeNovo("sem dica"), null);
 });
 
 test("falha do Gemini vira erro 502", async () => {

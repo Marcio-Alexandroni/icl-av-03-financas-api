@@ -16,12 +16,35 @@ function cliente() {
     return ai;
 }
 
-async function chamar(parametros) {
+/** Segundos que o Gemini pede para esperar ("retryDelay": "9s" / "Please retry in 9.3s") */
+function segundosParaTentarDeNovo(mensagem) {
+    const m = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(mensagem) || /retry in (\d+(?:\.\d+)?)\s*s/i.exec(mensagem);
+    return m ? Math.max(1, Math.ceil(Number(m[1]))) : null;
+}
+
+async function chamar(parametros, tentativa = 1) {
     try {
         return await cliente().models.generateContent({ model: config.gemini.modelo, ...parametros });
     } catch (erro) {
         if (erro instanceof ErroHttp) throw erro;
-        console.error("Erro ao consultar o Gemini:", erro.status || "", erro.message);
+        const mensagem = String(erro.message || "");
+
+        // limite de requisicoes (no plano gratuito, poucas por minuto)
+        if (erro.status === 429) {
+            const espera = segundosParaTentarDeNovo(mensagem);
+            if (tentativa === 1 && espera !== null && espera <= config.gemini.esperaMaxima) {
+                console.warn(`Limite de uso do Gemini atingido; nova tentativa em ${espera} s`);
+                await new Promise((r) => setTimeout(r, espera * 1000));
+                return chamar(parametros, 2);
+            }
+            console.error("Limite de uso do Gemini atingido:", mensagem.slice(0, 300));
+            const limite = new ErroHttp(429, "Limite de uso do Gemini atingido. Tente novamente em instantes.");
+            limite.retryAfter = espera ?? 60;
+            limite.statusGemini = 429;
+            throw limite;
+        }
+
+        console.error("Erro ao consultar o Gemini:", erro.status || "", mensagem.slice(0, 300));
         const falha = new ErroHttp(502, "Falha ao consultar o Gemini");
         falha.statusGemini = erro.status;
         throw falha;
@@ -65,4 +88,4 @@ async function gerarJson(prompt, schema) {
     return extrairJson(resposta.text);
 }
 
-module.exports = { gerarConteudo, gerarJson, extrairJson };
+module.exports = { gerarConteudo, gerarJson, extrairJson, segundosParaTentarDeNovo };
